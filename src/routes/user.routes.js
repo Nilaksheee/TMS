@@ -1,23 +1,32 @@
-// const router = require("express").Router();
-// const { authenticate } = require("../middleware/auth.middleware");
-// const c = require("../controllers/user.controller");
 
-// router.post("/admin-create-manager", authenticate, c.createManager);
-// router.post("/create-employee-user", authenticate, c.createEmployeeUser);
-
-// module.exports = router;
 
 
 // src/routes/user.routes.js
 const router = require("express").Router();
 const { authenticate } = require("../middleware/auth.middleware");
 const c = require("../controllers/user.controller");
+const setFolder = require("../middleware/setFolder"); 
+const upload = require("../middleware/upload");
 
-//  Admin can create Plaza Manager
-router.post("/admin-create-manager", authenticate, c.createManager);
 
-//  Admin OR Plaza Manager can register Employee
-router.post("/register", authenticate, c.createEmployeeUser);
+router.post(
+  "/:id/photo",
+  authenticate,
+  setFolder("uploads/users"), 
+  upload.single("image"),
+  c.uploadUserPhoto
+);
+
+
+// Single endpoint for admin (plaza_manager) and plaza_manager (employee)
+router.post("/register", authenticate, c.createUser);
+
+// Employee list route
+router.get("/employees", authenticate, c.getEmployees);
+
+
+router.put("/update/:id", authenticate, c.updateUser);
+router.delete("/delete/:id", authenticate, c.deleteUser);
 
 module.exports = router;
 

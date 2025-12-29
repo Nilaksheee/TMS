@@ -1,120 +1,190 @@
-// const pool = require("../config/db");
-// const { cosineSimilarity } = require("../utils/vector");
 
-// module.exports.process = async (plazaId, imagePath, captureTime, embedding) => {
-//   const [rows] = await pool.query(`
-//     SELECT ep.id, ep.embedding_json, e.id AS employee_id
-//     FROM employee_photos ep
-//     JOIN employees e ON e.id = ep.employee_id
-//     WHERE e.plaza_id = ?
-//   `, [plazaId]);
-
-//   let best = null;
-
-//   for (const r of rows) {
-//     const emb = JSON.parse(r.embedding_json);
-//     const score = cosineSimilarity(embedding, emb);
-//     if (!best || score > best.score) {
-//       best = { employee_id: r.employee_id, score };
-//     }
-//   }
-
-//   const MATCH_THRESHOLD = 0.80;
-//   if (!best || best.score < MATCH_THRESHOLD) {
-//     await pool.query(
-//       "INSERT INTO attendance_logs (employee_id, plaza_id,  status, image_path, capture_time) VALUES (NULL, ?, ?, 'unknown', ?, ?)",
-//       [plazaId, imagePath, captureTime]
-//     );
-//     return { status: "unknown" };
-//   }
-
-//   // Check duplicate (last 2 min)
-//   const [dup] = await pool.query(
-//     `SELECT id FROM attendance_logs WHERE employee_id = ? AND capture_time > (NOW() - INTERVAL 2 MINUTE) LIMIT 1`,
-//     [best.employee_id]
-//   );
-
-//   if (dup.length) {
-//     await pool.query(
-//       "INSERT INTO attendance_logs (employee_id, plaza_id, status, image_path, capture_time, match_score) VALUES (?, ?, ?, 'duplicate', ?, ?, ?)",
-//       [best.employee_id, plazaId, imagePath, captureTime, best.score]
-//     );
-//     return { status: "duplicate", employee_id: best.employee_id };
-//   }
-
-//   await pool.query(
-//     "INSERT INTO attendance_logs (employee_id, plaza_id, status, image_path, capture_time, match_score) VALUES (?, ?, ?, 'success', ?, ?, ?)",
-//     [best.employee_id, plazaId, imagePath, captureTime, best.score]
-//   );
-
-//   return { status: "success", employee_id: best.employee_id, score: best.score };
-// };
 
 
 const pool = require("../config/db");
-const { cosineSimilarity } = require("../utils/vector");
 
-async function processFaceCheckin(plazaId, imagePath, captureTime, embedding) {
-  const [rows] = await pool.query(`
-    SELECT ep.id, ep.embedding_json, e.id AS employee_id
-    FROM employee_photos ep
-    JOIN employees e ON e.id = ep.employee_id
-    WHERE e.plaza_id = ?
-  `, [plazaId]);
+/* ===================== FACE ATTENDANCE ===================== */
 
-  let best = null;
-  for (const r of rows) {
-    const emb = JSON.parse(r.embedding_json);
-    const score = cosineSimilarity(embedding, emb);
-    if (!best || score > best.score) best = { employee_id: r.employee_id, score };
-  }
+async function markAttendance(
+  userId,
+  plazaId,
+  imagePath,
+  captureTime,
+  lat,
+  lng,
+  action
+) {
+  let attendanceDate;
 
-  const MATCH_THRESHOLD = 0.80;
+  /* ================= CHECK-IN ================= */
+  if (action === "checkin") {
+    attendanceDate = captureTime.split(" ")[0]; // YYYY-MM-DD
 
-  if (!best || best.score < MATCH_THRESHOLD) {
-    await pool.query(
-      "INSERT INTO attendance_logs (employee_id, plaza_id, status, image_path, capture_time) VALUES (NULL, ?, 'unknown', ?, ?)",
-      [plazaId, imagePath, captureTime]
+    //  Prevent double check-in
+    const [existing] = await pool.query(
+      `
+      SELECT id FROM attendance_logs
+      WHERE user_id = ?
+        AND attendance_date = ?
+        AND action = 'checkin'
+      `,
+      [userId, attendanceDate]
     );
-    return { status: "unknown" };
+
+    if (existing.length) {
+      throw new Error("Already checked in for this date");
+    }
   }
 
-  // duplicate check (2 minutes)
-  const [dup] = await pool.query(
-    `SELECT id FROM attendance_logs WHERE employee_id = ? AND capture_time > (NOW() - INTERVAL 2 MINUTE) LIMIT 1`,
-    [best.employee_id]
-  );
-
-  if (dup.length) {
-    await pool.query(
-      "INSERT INTO attendance_logs (employee_id, plaza_id, status, image_path, capture_time, match_score) VALUES (?, ?, 'duplicate', ?, ?, ?)",
-      [best.employee_id, plazaId, imagePath, captureTime, best.score]
+  /* ================= CHECK-OUT ================= */
+  if (action === "checkout") {
+    // 🔎 Get last open check-in (night shift safe)
+    const [lastIn] = await pool.query(
+      `
+      SELECT attendance_date
+      FROM attendance_logs
+      WHERE user_id = ?
+        AND action = 'checkin'
+      ORDER BY capture_time DESC
+      LIMIT 1
+      `,
+      [userId]
     );
-    return { status: "duplicate", employee_id: best.employee_id };
+
+    if (!lastIn.length) {
+      throw new Error("No active check-in found");
+    }
+
+    attendanceDate = lastIn[0].attendance_date;
   }
 
-  await pool.query(
-    "INSERT INTO attendance_logs (employee_id, plaza_id, status, image_path, capture_time, match_score) VALUES (?, ?, 'success', ?, ?, ?)",
-    [best.employee_id, plazaId, imagePath, captureTime, best.score]
+  /* ================= INSERT LOG ================= */
+  const [insert] = await pool.query(
+    `
+    INSERT INTO attendance_logs
+    (user_id, plaza_id, capture_time, attendance_date,
+     status, action, image_path, latitude, longitude, source)
+    VALUES (?, ?, ?, ?, 'success', ?, ?, ?, ?, 'face')
+    `,
+    [
+      userId,
+      plazaId,
+      captureTime,
+      attendanceDate,
+      action,
+      imagePath,
+      lat,
+      lng,
+    ]
   );
 
-  return { status: "success", employee_id: best.employee_id, score: best.score };
-}
-
-async function manualMark(employeeId, captureTime) {
-  await pool.query(
-    "INSERT INTO attendance_logs (employee_id, plaza_id, status, capture_time) SELECT ?, plaza_id, 'manual', ? FROM employees WHERE id = ?",
-    [employeeId, captureTime, employeeId]
-  );
-  return { ok: true };
-}
-
-async function getAttendanceForEmployee(employeeId, from, to) {
   const [rows] = await pool.query(
-    "SELECT * FROM attendance_logs WHERE employee_id = ? AND capture_time BETWEEN ? AND ? ORDER BY capture_time DESC",
-    [employeeId, from, to]
+    `SELECT * FROM attendance_logs WHERE id = ?`,
+    [insert.insertId]
+  );
+
+  return {
+    status: true,
+    data: rows[0],
+  };
+}
+
+/* ===================== MANUAL ATTENDANCE ===================== */
+
+async function manualMark(userId, plazaId, captureTime, lat, lng, action) {
+  const attendanceDate = captureTime.toISOString().split("T")[0];
+
+  const [insert] = await pool.query(
+    `
+    INSERT INTO attendance_logs
+    (user_id, plaza_id, capture_time, attendance_date,
+     status, action, image_path, latitude, longitude, source)
+    VALUES (?, ?, ?, ?, 'success', ?, NULL, ?, ?, 'manual')
+    `,
+    [userId, plazaId, captureTime, attendanceDate, action, lat, lng]
+  );
+
+  const [rows] = await pool.query(
+    `SELECT * FROM attendance_logs WHERE id = ?`,
+    [insert.insertId]
+  );
+
+  return {
+    status: true,
+    data: rows[0],
+  };
+}
+
+/* ===================== EMPLOYEE VIEW ===================== */
+
+async function getAttendanceForUser(userId, from, to) {
+  const [rows] = await pool.query(
+    `
+    SELECT *
+    FROM attendance_logs
+    WHERE user_id = ?
+      AND attendance_date BETWEEN ? AND ?
+    ORDER BY capture_time DESC
+    `,
+    [userId, from, to]
   );
   return rows;
 }
 
-module.exports = { processFaceCheckin, manualMark, getAttendanceForEmployee };
+/* ===================== ADMIN / MANAGER ===================== */
+
+async function getAllAttendance(plazaId, from, to) {
+  let sql = `
+    SELECT a.*, u.name, u.email, u.plaza_id
+    FROM attendance_logs a
+    JOIN users u ON u.id = a.user_id
+    WHERE a.attendance_date BETWEEN ? AND ?
+  `;
+
+  const params = [from, to];
+
+  if (plazaId) {
+    sql += " AND u.plaza_id = ?";
+    params.push(plazaId);
+  }
+
+  sql += " ORDER BY a.capture_time DESC";
+
+  const [rows] = await pool.query(sql, params);
+  return rows;
+}
+
+/* ===================== PDF ===================== */
+
+async function getAttendanceForPDF(month, year, user) {
+  let sql = `
+    SELECT 
+      u.name,
+      u.employee_code,
+      u.plaza_id,
+      a.action,
+      a.capture_time
+    FROM attendance_logs a
+    JOIN users u ON u.id = a.user_id
+    WHERE MONTH(a.attendance_date)=?
+      AND YEAR(a.attendance_date)=?
+  `;
+
+  const params = [month, year];
+
+  if (user.role === "plaza_manager") {
+    sql += " AND u.plaza_id = ?";
+    params.push(user.plaza_id);
+  }
+
+  const [rows] = await pool.query(sql, params);
+  return rows;
+}
+
+module.exports = {
+  markAttendance,
+  manualMark,
+  getAttendanceForUser,
+  getAllAttendance,
+  getAttendanceForPDF,
+};

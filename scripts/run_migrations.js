@@ -58,46 +58,4 @@ run();
 
 
 
-// require("dotenv").config();
-// const mysql = require("mysql2/promise");
-// const fs = require("fs");
-// const path = require("path");
 
-// async function run() {
-//   try {
-//     const rootConn = await mysql.createConnection({
-//       host: process.env.DB_HOST,
-//       user: process.env.DB_USER,
-//       password: process.env.DB_PASSWORD,
-//     });
-
-//     await rootConn.query(`CREATE DATABASE IF NOT EXISTS \`${process.env.DB_NAME}\`;`);
-//     console.log("Database ensured:", process.env.DB_NAME);
-//     await rootConn.end();
-
-//     const pool = mysql.createPool({
-//       host: process.env.DB_HOST,
-//       user: process.env.DB_USER,
-//       password: process.env.DB_PASSWORD,
-//       database: process.env.DB_NAME,
-//       multipleStatements: true,
-//     });
-
-//     const migDir = path.join(__dirname, "..", "migrations");
-//     const files = fs.readdirSync(migDir).filter(f => f.endsWith(".sql")).sort();
-
-//     for (const file of files) {
-//       console.log("Running:", file);
-//       const sql = fs.readFileSync(path.join(migDir, file), "utf8");
-//       await pool.query(sql);
-//     }
-
-//     console.log("Migrations completed.");
-//     process.exit(0);
-//   } catch (err) {
-//     console.error("Migration error:", err);
-//     process.exit(1);
-//   }
-// }
-
-// run();

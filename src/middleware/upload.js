@@ -1,45 +1,39 @@
-// const multer = require("multer");
-// const path = require("path");
-// const fs = require("fs");
-
-// function ensureDir(dir) {
-//   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-// }
-
-// const storage = multer.diskStorage({
-//   destination: (req, file, cb) => {
-//     let folder = req.uploadFolder; // dynamic folder from route
-//     ensureDir(folder);
-//     cb(null, folder);
-//   },
-//   filename: (req, file, cb) => {
-//     const ext = path.extname(file.originalname) || ".jpg";
-//     cb(null, Date.now() + "_" + Math.floor(Math.random() * 10000) + ext);
-//   }
-// });
-
-// module.exports = multer({ storage });
-
 
 
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const crypto = require("crypto");
 
-function ensureDir(dir) {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-}
+const allowedExt = [".jpg", ".jpeg", ".png", ".webp"];
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const folder = req.uploadFolder || "uploads";
-    ensureDir(folder);
+
+    if (!fs.existsSync(folder)) {
+      fs.mkdirSync(folder, { recursive: true });
+    }
+
     cb(null, folder);
   },
+
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || ".jpg";
-    cb(null, Date.now() + "_" + Math.floor(Math.random() * 10000) + ext);
+    const ext = path.extname(file.originalname).toLowerCase();
+
+    // Validate extension
+    if (!allowedExt.includes(ext)) {
+      return cb(new Error("Only image files are allowed"), false);
+    }
+
+    // Safer filename
+    const randomName = crypto.randomBytes(16).toString("hex");
+
+    cb(null, `${Date.now()}_${randomName}${ext}`);
   }
 });
 
-module.exports = multer({ storage });
+module.exports = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 } // 5 MB
+});
