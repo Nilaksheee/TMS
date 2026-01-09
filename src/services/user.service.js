@@ -1,114 +1,12 @@
 
 
 
-// const pool = require("../config/db");
-// const { hash } = require("../utils/password");
-
-// // CREATE user
-// async function createUser(data) {
-//   // Basic duplicate checks (email and optional employee_id)
-//   const [emailRows] = await pool.query("SELECT id FROM users WHERE email = ? LIMIT 1", [data.email]);
-//   if (emailRows.length) {
-//     const err = new Error("Email already exists");
-//     err.code = "EMAIL_EXISTS";
-//     throw err;
-//   }
-
-//   if (data.employee_id) {
-//     const [eidRows] = await pool.query("SELECT id FROM users WHERE employee_id = ? LIMIT 1", [data.employee_id]);
-//     if (eidRows.length) {
-//       const err = new Error("employee_id already exists");
-//       err.code = "EMPLOYEE_ID_EXISTS";
-//       throw err;
-//     }
-//   }
-
-//   const passwordHash = await hash(data.password);
-
-//   const [res] = await pool.query(
-//     `INSERT INTO users 
-//     (email, password_hash, name, role, plaza_id, employee_id, department, designation, phone)
-//     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-//     [
-//       data.email,
-//       passwordHash,
-//       data.name,
-//       data.role,
-//       data.plaza_id,
-//       data.employee_id || null,
-//       data.department || null,
-//       data.designation || null,
-//       data.phone || null
-//     ]
-//   );
-
-//   return res.insertId;
-// }
-
-// // GET all employees (Admin only)
-// async function getAllEmployees() {
-//   const [rows] = await pool.query(
-//     `SELECT id, name, email, plaza_id, role, employee_id, department, designation, phone 
-//      FROM users WHERE role='employee'`
-//   );
-//   return rows;
-// }
-
-// // GET employees by specific plaza (Plaza Manager)
-// async function getEmployeesByPlaza(plaza_id) {
-//   const [rows] = await pool.query(
-//     `SELECT id, name, email, plaza_id, role, employee_id, department, designation, phone 
-//      FROM users WHERE role='employee' AND plaza_id = ?`,
-//     [plaza_id]
-//   );
-//   return rows;
-// }
-
-// // Find user by ID (useful for update/delete)
-// async function findById(id) {
-//   const [rows] = await pool.query("SELECT * FROM users WHERE id = ? LIMIT 1", [id]);
-//   return rows[0] || null; // return single object or null
-// }
-
-// // Update user details
-// async function updateUser(id, data) {
-//   const fields = [];
-//   const values = [];
-
-//   // Prevent writing password directly; if password present, ignore here (handle separately)
-//   const skipKeys = new Set(["id", "password", "password_hash", "role", "plaza_id"]);
-//   Object.entries(data).forEach(([key, value]) => {
-//     if (skipKeys.has(key)) return;
-//     fields.push(`${key} = ?`);
-//     values.push(value);
-//   });
-
-//   if (!fields.length) return; // no changes, ignore
-
-//   values.push(id);
-//   await pool.query(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`, values);
-// }
-
-// // Delete user
-// async function deleteUser(id) {
-//   await pool.query("DELETE FROM users WHERE id = ?", [id]);
-// }
-
-// module.exports = {
-//   createUser,
-//   getAllEmployees,
-//   getEmployeesByPlaza,
-//   findById,
-//   updateUser,
-//   deleteUser
-// };
-
-
 const pool = require("../config/db");
 const { hash } = require("../utils/password");
 
-
-
+/* =====================================================
+   SAVE USER PHOTO
+===================================================== */
 async function saveUserPhoto(data) {
   const [res] = await pool.query(
     `INSERT INTO user_photos (user_id, image_path, embedding_json)
@@ -119,12 +17,11 @@ async function saveUserPhoto(data) {
   return res.insertId;
 }
 
-
-// =============================
-// CREATE USER
-// =============================
+/* =====================================================
+   CREATE USER
+===================================================== */
 async function createUser(data) {
-  // Duplicate email
+  // Email duplicate check
   const [emailRows] = await pool.query(
     "SELECT id FROM users WHERE email = ? LIMIT 1",
     [data.email]
@@ -135,7 +32,7 @@ async function createUser(data) {
     throw err;
   }
 
-  // Duplicate employee_id
+  // employee_id duplicate
   if (data.employee_id) {
     const [eidRows] = await pool.query(
       "SELECT id FROM users WHERE employee_id = ? LIMIT 1",
@@ -148,7 +45,7 @@ async function createUser(data) {
     }
   }
 
-  // Duplicate employee_code
+  // employee_code duplicate
   if (data.employee_code) {
     const [ecodeRows] = await pool.query(
       "SELECT id FROM users WHERE employee_code = ? LIMIT 1",
@@ -190,39 +87,68 @@ async function createUser(data) {
   return res.insertId;
 }
 
-
-// =============================
-// GET ALL EMPLOYEES (ADMIN)
-// =============================
+/* =====================================================
+   GET ALL EMPLOYEES (ADMIN)
+    JOIN WITH PLAZAS (FIX)
+===================================================== */
 async function getAllEmployees() {
-  const [rows] = await pool.query(
-    `SELECT 
-        id, name, email, plaza_id, role, employee_id,
-        employee_code, department, designation, phone
-     FROM users 
-     WHERE role='employee'`
-  );
+  const [rows] = await pool.query(`
+    SELECT
+      u.id,
+      u.name,
+      u.email,
+      u.role,
+      u.plaza_id,
+      u.employee_id,
+      u.employee_code,
+      u.department,
+      u.designation,
+      u.phone,
+
+      p.name AS plaza_name,
+      p.location AS plaza_location
+
+    FROM users u
+    LEFT JOIN plazas p ON p.id = u.plaza_id
+    WHERE u.role = 'employee'
+  `);
+
   return rows;
 }
 
-// =============================
-// GET EMPLOYEES BY PLAZA (PLAZA MANAGER)
-// =============================
+/* =====================================================
+   GET EMPLOYEES BY PLAZA (PLAZA MANAGER)
+    JOIN WITH PLAZAS (FIX)
+===================================================== */
 async function getEmployeesByPlaza(plaza_id) {
-  const [rows] = await pool.query(
-    `SELECT 
-        id, name, email, plaza_id, role, employee_id,
-        employee_code, department, designation, phone
-     FROM users 
-     WHERE role='employee' AND plaza_id = ?`,
-    [plaza_id]
-  );
+  const [rows] = await pool.query(`
+    SELECT
+      u.id,
+      u.name,
+      u.email,
+      u.role,
+      u.plaza_id,
+      u.employee_id,
+      u.employee_code,
+      u.department,
+      u.designation,
+      u.phone,
+      u.status,
+      p.name AS plaza_name,
+      p.location AS plaza_location
+
+    FROM users u
+    LEFT JOIN plazas p ON p.id = u.plaza_id
+    WHERE u.role = 'employee'
+      AND u.plaza_id = ?
+  `, [plaza_id]);
+
   return rows;
 }
 
-// =============================
-// FIND USER BY ID
-// =============================
+/* =====================================================
+   FIND USER BY ID
+===================================================== */
 async function findById(id) {
   const [rows] = await pool.query(
     "SELECT * FROM users WHERE id = ? LIMIT 1",
@@ -231,17 +157,21 @@ async function findById(id) {
   return rows[0] || null;
 }
 
-// =============================
-// UPDATE USER
-// =============================
+/* =====================================================
+   UPDATE USER
+===================================================== */
 async function updateUser(id, data) {
   const fields = [];
   const values = [];
 
-  // Cannot update password, role, plaza here
-  const skipKeys = new Set(["id", "password", "password_hash", "role", "plaza_id"]);
+  const skipKeys = new Set([
+    "id",
+    "password",
+    "password_hash",
+    "role",
+    "plaza_id"
+  ]);
 
-  // Check email duplicate if updating email
   if (data.email) {
     data.email = data.email.toLowerCase();
     const [rows] = await pool.query(
@@ -255,7 +185,6 @@ async function updateUser(id, data) {
     }
   }
 
-  // Build update SQL
   for (const [key, value] of Object.entries(data)) {
     if (skipKeys.has(key)) continue;
     fields.push(`${key} = ?`);
@@ -272,13 +201,16 @@ async function updateUser(id, data) {
   );
 }
 
-// =============================
-// DELETE USER
-// =============================
+/* =====================================================
+   DELETE USER
+===================================================== */
 async function deleteUser(id) {
   await pool.query("DELETE FROM users WHERE id = ?", [id]);
 }
 
+/* =====================================================
+   EXPORTS
+===================================================== */
 module.exports = {
   saveUserPhoto,
   createUser,

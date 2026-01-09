@@ -3,15 +3,7 @@
 /*-------------------------------------------------------
   1) PLAZAS TABLE
 -------------------------------------------------------*/
--- CREATE TABLE IF NOT EXISTS plazas (
---   id BIGINT AUTO_INCREMENT PRIMARY KEY,
---   name VARCHAR(255) NOT NULL,
---   location VARCHAR(512),
---   latitude DECIMAL(10,8),
---   longitude DECIMAL(11,8),
---   timezone VARCHAR(64) DEFAULT 'UTC',
---   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
--- );
+
 
 CREATE TABLE IF NOT EXISTS plazas (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -31,36 +23,10 @@ CREATE TABLE IF NOT EXISTS plazas (
 
 
 
-/*-------------------------------------------------------
-  2) USERS TABLE
--------------------------------------------------------*/
--- CREATE TABLE IF NOT EXISTS users (
---   id BIGINT AUTO_INCREMENT PRIMARY KEY,
+-- /*-------------------------------------------------------
+--   2) USERS TABLE
+-- -------------------------------------------------------*/
 
---   employee_id VARCHAR(64) UNIQUE,
---   employee_code VARCHAR(64) UNIQUE,
---   department VARCHAR(255),
---   designation VARCHAR(255),
---   phone VARCHAR(32),
-
---   name VARCHAR(255) NOT NULL,
---   email VARCHAR(255) UNIQUE NOT NULL,
---   password_hash VARCHAR(255),
-
---   profile_image VARCHAR(1024),            
---   dob DATE,                                    
---   gender ENUM('male','female','other') NULL,    
---   joining_date DATE,                           
-
---   role ENUM('admin','plaza_manager','employee') NOT NULL DEFAULT 'employee',
-
---   plaza_id BIGINT NULL,
---   status ENUM('active','inactive') DEFAULT 'active',
-
---   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-
---   FOREIGN KEY (plaza_id) REFERENCES plazas(id) ON DELETE SET NULL
--- );
 
 CREATE TABLE IF NOT EXISTS users (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -86,7 +52,7 @@ CREATE TABLE IF NOT EXISTS users (
   gender ENUM('male','female','other') NULL,
   joining_date DATE,
 
-  role ENUM('admin','plaza_manager','employee') 
+  role ENUM('admin','plaza_manager','employee');
     NOT NULL DEFAULT 'employee',
 
   plaza_id BIGINT NULL,
@@ -116,18 +82,24 @@ CREATE TABLE IF NOT EXISTS user_photos (
 /*-------------------------------------------------------
   4) ATTENDANCE LOGS TABLE
 -------------------------------------------------------*/
+
 CREATE TABLE IF NOT EXISTS attendance_logs (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
 
-  user_id BIGINT NULL,
+  user_id BIGINT,
   plaza_id BIGINT,
 
-  capture_time DATETIME NOT NULL,
-  attendance_date DATE NOT NULL,        --  NEW (VERY IMPORTANT)
+  attendance_date DATE NOT NULL,
+
+  checkin_time DATETIME NULL,
+  checkout_time DATETIME NULL,
+
+  capture_time DATETIME NULL,          --  
+
   marked_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
   status ENUM('success','failed','unknown','duplicate','manual')
-        DEFAULT 'unknown',
+         DEFAULT 'success',
 
   action ENUM('checkin','checkout') NULL,
 
@@ -142,13 +114,26 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
 
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
+  UNIQUE KEY uniq_user_day (user_id, attendance_date),
+
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
   FOREIGN KEY (plaza_id) REFERENCES plazas(id) ON DELETE SET NULL
 );
 
 
-CREATE INDEX idx_attendance_user_time 
-    ON attendance_logs (user_id, capture_time);
+
+
+
+
+
+
+
+
+-- CREATE INDEX idx_attendance_user_time 
+--     ON attendance_logs (user_id, capture_time);
+
+
+
 
 
 
@@ -182,3 +167,6 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
+
+
+

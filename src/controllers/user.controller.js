@@ -1,212 +1,11 @@
-// const userService = require("../services/user.service");
-// const { plazaExists } = require("../services/plaza.service");
 
-// exports.createUser = async (req, res) => {
-//   try {
-//     const actor = req.user;
-//     const {
-//       name,
-//       email,
-//       password,
-//       plaza_id,
-//       role,
-//       employee_id,
-//       department,
-//       designation,
-//       phone
-//     } = req.body;
-
-//     // Basic required field validation
-//     if (!name || !email || !password || !plaza_id || !role) {
-//       return res.status(400).json({
-//         status: false,
-//         message: "name, email, password, plaza_id, role are required"
-//       });
-//     }
-
-//     if (!(await plazaExists(plaza_id))) {
-//       return res.status(400).json({ status: false, message: "Invalid plaza_id" });
-//     }
-    
-
-//     const actorRole = (actor.role || "").toLowerCase();
-//     const newRole = (role || "").toLowerCase();
-
-//     // Authorization checks
-//     if (actorRole === "admin") {
-//       if (!["plaza_manager", "employee"].includes(newRole)) {
-//         return res.status(400).json({
-//           status: false,
-//           message: "Admin can create only plaza_manager or employee"
-//         });
-//       }
-//     } else if (actorRole === "plaza_manager") {
-//       if (newRole !== "employee") {
-//         return res.status(400).json({
-//           status: false,
-//           message: "Plaza manager can create employee only"
-//         });
-//       }
-//       if (actor.plaza_id != plaza_id) {
-//         return res.status(403).json({
-//           status: false,
-//           message: "Not allowed for this plaza"
-//         });
-//       }
-//     } else {
-//       return res.status(403).json({ status: false, message: "Not allowed" });
-//     }
-
-//     // Create
-//     const id = await userService.createUser({
-//       name,
-//       email,
-//       password,
-//       plaza_id,
-//       role: newRole,
-//       employee_id,
-//       department,
-//       designation,
-//       phone
-//     });
-
-//     res.json({
-//       status: true,
-//       data: { user_id: id, name, email, role: newRole, plaza_id, employee_id, department, designation, phone }
-//     });
-
-//   } catch (e) {
-//     console.error("USER CREATE ERROR =>", e);
-//     if (e.code === "EMAIL_EXISTS") {
-//       return res.status(400).json({ status: false, message: "Email already exists" });
-//     }
-//     if (e.code === "EMPLOYEE_ID_EXISTS") {
-//       return res.status(400).json({ status: false, message: "employee_id already exists" });
-//     }
-//     return res.status(500).json({ status: false, message: "Could not create user" });
-//   }
-// };
-
-// exports.getEmployees = async (req, res) => {
-//   try {
-//     const actor = req.user;
-//     let employees;
-
-//     if (actor.role === "admin") {
-//       employees = await userService.getAllEmployees();
-//     } else if (actor.role === "plaza_manager") {
-//       employees = await userService.getEmployeesByPlaza(actor.plaza_id);
-//     } else {
-//       return res.status(403).json({ status: false, message: "Not allowed" });
-//     }
-
-//     res.json({ status: true, data: employees });
-
-//   } catch (err) {
-//     console.error("GET EMPLOYEE LIST ERROR =>", err);
-//     res.status(500).json({ status: false, message: "Could not fetch employees" });
-//   }
-// };
-
-// exports.updateUser = async (req, res) => {
-//   try {
-//     const actor = req.user;
-//     const userId = req.params.id;
-//     const update = req.body;
-
-//     // Prevent role/plaza change here
-//     if (update.role || update.plaza_id) {
-//       return res.status(400).json({ status: false, message: "Cannot update role or plaza_id here" });
-//     }
-
-//     const target = await userService.findById(userId);
-//     if (!target) return res.status(404).json({ status: false, message: "User not found" });
-
-//     if (actor.role === "admin") {
-//       if (target.role === "admin") {
-//         return res.status(403).json({ status: false, message: "Cannot modify another admin" });
-//       }
-//     } else if (actor.role === "plaza_manager") {
-//       if (target.role !== "employee") {
-//         return res.status(403).json({ status: false, message: "Can update employee only" });
-//       }
-//       if (target.plaza_id != actor.plaza_id) {
-//         return res.status(403).json({ status: false, message: "Not allowed for this plaza" });
-//       }
-//     } else {
-//       return res.status(403).json({ status: false, message: "Not allowed" });
-//     }
-
-//     await userService.updateUser(userId, update);
-//     res.json({ status: true, message: "User updated successfully" });
-
-//   } catch (err) {
-//     console.error("UPDATE USER ERROR =>", err);
-//     res.status(500).json({ status: false, message: "Could not update user" });
-//   }
-// };
-
-// exports.deleteUser = async (req, res) => {
-//   try {
-//     const actor = req.user;
-//     const userId = req.params.id;
-
-//     // Prevent deleting own account (security best-practice)
-//     if (String(actor.id) === String(userId)) {
-//       return res.status(400).json({
-//         status: false,
-//         message: "You cannot delete your own account"
-//       });
-//     }
-
-//     const target = await userService.findById(userId);
-//     if (!target)
-//       return res.status(404).json({ status: false, message: "User not found" });
-
-//     if (actor.role === "admin") {
-//       if (target.role === "admin") {
-//         return res.status(403).json({
-//           status: false,
-//           message: "Cannot delete another admin"
-//         });
-//       }
-//     } 
-//     else if (actor.role === "plaza_manager") {
-//       if (target.role !== "employee") {
-//         return res.status(403).json({
-//           status: false,
-//           message: "Plaza manager can delete employee only"
-//         });
-//       }
-
-//       if (target.plaza_id != actor.plaza_id) {
-//         return res.status(403).json({
-//           status: false,
-//           message: "Not allowed for this plaza"
-//         });
-//       }
-//     } 
-//     else {
-//       return res.status(403).json({
-//         status: false,
-//         message: "Not allowed"
-//       });
-//     }
-
-//     await userService.deleteUser(userId);
-//     res.json({ status: true, message: "User deleted successfully" });
-
-//   } catch (err) {
-//     console.error("DELETE USER ERROR =>", err);
-//     res.status(500).json({ status: false, message: "Could not delete user" });
-//   }
-// };
 
 
 
 const userService = require("../services/user.service");
 const { plazaExists } = require("../services/plaza.service");
 
+const pool = require("../config/db");
 
 
 
@@ -516,132 +315,195 @@ exports.updateUser = async (req, res) => {
   try {
     const actor = req.user;
     const userId = req.params.id;
-    const update = req.body;
 
-    // Prevent changing role or plaza here
-    if (update.role || update.plaza_id) {
+    const allowedFields = ["name", "phone", "department", "designation"];
+    const update = {};
+
+    allowedFields.forEach((key) => {
+      if (req.body[key] !== undefined) {
+        update[key] = req.body[key];
+      }
+    });
+
+    if (!Object.keys(update).length) {
       return res.status(400).json({
         status: false,
-        message: "Cannot update role or plaza_id here"
-      });
-    }
-
-    // Prevent updating password here
-    if (update.password) {
-      return res.status(400).json({
-        status: false,
-        message: "Password cannot be updated here"
+        message: "Nothing to update",
       });
     }
 
     const target = await userService.findById(userId);
-    if (!target)
-      return res.status(404).json({ status: false, message: "User not found" });
+    if (!target) {
+      return res.status(404).json({
+        status: false,
+        message: "User not found",
+      });
+    }
 
-    // RBAC
+    /* ================= RBAC ================= */
+
+    //  ADMIN: employee + plaza manager allowed
     if (actor.role === "admin") {
       if (target.role === "admin") {
         return res.status(403).json({
           status: false,
-          message: "Cannot modify another admin"
+          message: "Admin cannot modify another admin",
         });
       }
-    } else if (actor.role === "plaza_manager") {
+    }
+
+    //  PLAZA MANAGER: only own plaza employees
+    else if (actor.role === "plaza_manager") {
       if (target.role !== "employee") {
         return res.status(403).json({
           status: false,
-          message: "Can update employee only"
+          message: "Plaza manager can update employees only",
         });
       }
 
       if (target.plaza_id != actor.plaza_id) {
         return res.status(403).json({
           status: false,
-          message: "Not allowed for this plaza"
+          message: "Not allowed for this plaza",
         });
       }
-    } else {
+    }
+
+    //  EMPLOYEE
+    else {
       return res.status(403).json({
         status: false,
-        message: "Not allowed"
+        message: "Not allowed",
       });
     }
 
     await userService.updateUser(userId, update);
 
-    res.json({
+    return res.json({
+      success: true,
       status: true,
-      message: "User updated successfully"
+      message: "User updated successfully",
     });
-
   } catch (err) {
     console.error("UPDATE USER ERROR =>", err);
-    res.status(500).json({
+    return res.status(500).json({
       status: false,
-      message: "Could not update user"
+      message: "Could not update user",
     });
   }
 };
+
+
 
 // =============================
 // DELETE USER
 // =============================
-exports.deleteUser = async (req, res) => {
+exports.toggleStatus = async (req, res) => {
   try {
     const actor = req.user;
     const userId = req.params.id;
 
-    // Prevent deleting yourself
-    if (String(actor.id) === String(userId)) {
-      return res.status(400).json({
+    const target = await userService.findById(userId);
+    if (!target) {
+      return res.status(404).json({
         status: false,
-        message: "You cannot delete your own account"
+        message: "User not found",
       });
     }
 
-    const target = await userService.findById(userId);
-    if (!target)
-      return res.status(404).json({ status: false, message: "User not found" });
+    /* ================= RBAC ================= */
 
+    //  ADMIN: employee + plaza manager allowed
     if (actor.role === "admin") {
       if (target.role === "admin") {
         return res.status(403).json({
           status: false,
-          message: "Cannot delete another admin"
+          message: "Cannot change admin status",
         });
       }
-    } else if (actor.role === "plaza_manager") {
+    }
+
+    //  PLAZA MANAGER: only own plaza employees
+    else if (actor.role === "plaza_manager") {
       if (target.role !== "employee") {
         return res.status(403).json({
           status: false,
-          message: "Can delete employee only"
+          message: "Plaza manager can toggle employees only",
         });
       }
-      if (target.plaza_id != actor.plaza_id) {
+
+      if (target.plaza_id !== actor.plaza_id) {
         return res.status(403).json({
           status: false,
-          message: "Not allowed for this plaza"
+          message: "Not allowed for this plaza",
         });
       }
-    } else {
+    }
+
+    //  EMPLOYEE
+    else {
       return res.status(403).json({
         status: false,
-        message: "Not allowed"
+        message: "Not allowed",
       });
     }
 
-    await userService.deleteUser(userId);
+    /* ================= TOGGLE ================= */
 
-    res.json({
+    const newStatus =
+      target.status === "active" ? "inactive" : "active";
+
+    await userService.updateUser(userId, { status: newStatus });
+
+    return res.json({
+      success: true,
       status: true,
-      message: "User deleted successfully"
+      message: `User ${newStatus}`,
+      user_status: newStatus,
     });
-
   } catch (err) {
-    console.error("DELETE USER ERROR =>", err);
-    res.status(500).json({
+    console.error("TOGGLE STATUS ERROR =>", err);
+    return res.status(500).json({
       status: false,
-      message: "Could not delete user"
+      message: "Could not update status",
     });
   }
 };
+
+
+
+
+
+
+
+
+exports.listEmployees = async (req, res) => {
+  try {
+    const actor = req.user;
+    let employees = [];
+
+    if (actor.role === "admin") {
+      employees = await userService.getAllEmployees();
+    } else if (actor.role === "plaza_manager") {
+      employees = await userService.getEmployeesByPlaza(actor.plaza_id);
+    } else {
+      return res.status(403).json({
+        status: false,
+        message: "Not allowed",
+      });
+    }
+
+    res.json({
+      status: true,
+      data: employees,
+    });
+  } catch (err) {
+    console.error("LIST EMPLOYEES ERROR =>", err);
+    res.status(500).json({
+      status: false,
+      message: "Could not fetch employees",
+    });
+  }
+};
+
+
